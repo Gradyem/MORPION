@@ -1,0 +1,6 @@
+{
+  "name": "Morpion",
+  "description": "Application de morpion moderne et tactile avec IA Minimax et multijoueur en temps réel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

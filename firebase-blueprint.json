@@ -1,0 +1,1027 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile stored under users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the user (1 to 30 characters).",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the user (private to owner).",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Profile photo URL.",
+          "maxLength": 500
+        },
+        "country": {
+          "type": "string",
+          "description": "ISO 3166-1 alpha-2 country code (e.g., FR) or empty string.",
+          "maxLength": 2,
+          "pattern": "^(|[A-Z]{2})$"
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when user accepted terms and confirmed age 13+."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": ["uid", "name", "email", "photoUrl", "country", "createdAt", "updatedAt"]
+    },
+    "Game": {
+      "title": "Game",
+      "description": "Tic-Tac-Toe game session (AI Minimax or real-time Multiplayer) with Event Sourcing and turn timer.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Game identifier or 6-character room code.",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "description": "Game mode.",
+          "enum": ["ai", "multiplayer"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the match.",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "board": {
+          "type": "array",
+          "description": "9-cell cached board array containing '', 'X', or 'O'."
+        },
+        "turn": {
+          "type": "string",
+          "description": "Current turn symbol.",
+          "enum": ["X", "O"]
+        },
+        "winner": {
+          "type": "string",
+          "description": "Outcome of the game.",
+          "enum": ["", "X", "O", "draw"]
+        },
+        "winningLine": {
+          "type": "array",
+          "description": "Indices of the 3 winning cells (or empty)."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Number of occupied cells currently on the board (0 to 9)."
+        },
+        "eventCount": {
+          "type": "integer",
+          "description": "Total number of events written in the events subcollection."
+        },
+        "endReason": {
+          "type": "string",
+          "description": "Reason the match ended.",
+          "enum": ["", "win", "draw", "abandon", "timeout"]
+        },
+        "aiLevel": {
+          "type": "string",
+          "description": "AI difficulty level for AI mode, or empty string for multiplayer.",
+          "enum": ["", "easy", "medium", "hard"]
+        },
+        "branchOfGameId": {
+          "type": "string",
+          "description": "Source game ID when branched, or empty string.",
+          "maxLength": 64
+        },
+        "branchFromIndex": {
+          "type": "integer",
+          "description": "Source event index from which this game branched (0 by default)."
+        },
+        "turnSeconds": {
+          "type": "integer",
+          "description": "Turn duration in seconds (0 = untimed).",
+          "enum": [0, 5, 10, 15, 20, 30, 45, 60]
+        },
+        "tournamentId": {
+          "type": "string",
+          "description": "6-char tournament code when part of a championship, or empty string.",
+          "maxLength": 64
+        },
+        "matchId": {
+          "type": "string",
+          "description": "Tournament match ID (e.g. r1_m1) when part of a championship, or empty string.",
+          "maxLength": 64
+        },
+        "playerXId": {
+          "type": "string",
+          "description": "UID of Player X (creator / human player).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerXName": {
+          "type": "string",
+          "description": "Display name of Player X.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "playerXPhoto": {
+          "type": "string",
+          "description": "Photo URL of Player X.",
+          "maxLength": 500
+        },
+        "playerXCountry": {
+          "type": "string",
+          "description": "ISO 2-letter country code of Player X or empty string.",
+          "maxLength": 2,
+          "pattern": "^(|[A-Z]{2})$"
+        },
+        "playerOId": {
+          "type": "string",
+          "description": "UID of Player O, 'AI' for Minimax mode, or '' while waiting.",
+          "maxLength": 128
+        },
+        "playerOName": {
+          "type": "string",
+          "description": "Display name of Player O.",
+          "maxLength": 30
+        },
+        "playerOPhoto": {
+          "type": "string",
+          "description": "Photo URL of Player O.",
+          "maxLength": 500
+        },
+        "playerOCountry": {
+          "type": "string",
+          "description": "ISO 2-letter country code of Player O or empty string.",
+          "maxLength": 2,
+          "pattern": "^(|[A-Z]{2})$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Bounded list of 1 or 2 participant UIDs for history querying."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Match creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Match last update server timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "mode",
+        "status",
+        "board",
+        "turn",
+        "winner",
+        "winningLine",
+        "moveCount",
+        "eventCount",
+        "endReason",
+        "aiLevel",
+        "branchOfGameId",
+        "branchFromIndex",
+        "turnSeconds",
+        "tournamentId",
+        "matchId",
+        "playerXId",
+        "playerXName",
+        "playerXPhoto",
+        "playerXCountry",
+        "playerOId",
+        "playerOName",
+        "playerOPhoto",
+        "playerOCountry",
+        "participants",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameEvent": {
+      "title": "GameEvent",
+      "description": "Immutable event-sourced move or restore event stored under games/{gameId}/events/{index}.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "description": "Sequential 1-based event index."
+        },
+        "type": {
+          "type": "string",
+          "description": "Event kind.",
+          "enum": ["move", "restore"]
+        },
+        "player": {
+          "type": "string",
+          "description": "Symbol associated with the event.",
+          "enum": ["X", "O"]
+        },
+        "cell": {
+          "type": "integer",
+          "description": "Board cell index (0..8 for move, -1 for restore)."
+        },
+        "restoreToIndex": {
+          "type": "integer",
+          "description": "Target event index (>= 0 for restore, -1 for move)."
+        },
+        "uid": {
+          "type": "string",
+          "description": "UID of the user who wrote this event.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor": {
+          "type": "string",
+          "description": "Actor who originated the action.",
+          "enum": ["human", "ai"]
+        },
+        "prevHash": {
+          "type": "string",
+          "description": "GENESIS for index 1, otherwise SHA-256 hex hash of event index - 1.",
+          "minLength": 7,
+          "maxLength": 64
+        },
+        "hash": {
+          "type": "string",
+          "description": "64-character lowercase SHA-256 hex digest of the canonical event payload.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": [
+        "index",
+        "type",
+        "player",
+        "cell",
+        "restoreToIndex",
+        "uid",
+        "actor",
+        "prevHash",
+        "hash",
+        "createdAt"
+      ]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "Participant presence heartbeat stored under games/{gameId}/presence/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Participant UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last heartbeat."
+        }
+      },
+      "required": ["uid", "lastSeen"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Short multiplayer chat message or reaction stored under games/{gameId}/messages/{uid_n}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Sender UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Message kind.",
+          "enum": ["text", "reaction"]
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text (1 to 140 chars, no URLs) or allowed reaction emoji.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was sent."
+        }
+      },
+      "required": ["uid", "kind", "text", "createdAt"]
+    },
+    "GameContact": {
+      "title": "GameContact",
+      "description": "Mutual-consent WhatsApp contact stored under games/{gameId}/contacts/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "whatsapp": {
+          "type": "string",
+          "description": "E.164 WhatsApp phone number.",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^\\+[0-9]{7,15}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when contact was shared."
+        }
+      },
+      "required": ["uid", "whatsapp", "createdAt"]
+    },
+    "UserBlock": {
+      "title": "UserBlock",
+      "description": "Blocked user entry stored under users/{uid}/blocks/{otherUid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Blocked user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user was blocked."
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Abuse report stored under reports/{reportId}.",
+      "type": "object",
+      "properties": {
+        "reporterUid": {
+          "type": "string",
+          "description": "UID of the user filing the report.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedUid": {
+          "type": "string",
+          "description": "UID of the reported user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "description": "Game code where the incident occurred.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "description": "Optional message ID or empty string.",
+          "maxLength": 150
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason category.",
+          "enum": ["harcelement", "spam", "arnaque", "autre"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the report."
+        }
+      },
+      "required": ["reporterUid", "reportedUid", "gameId", "messageId", "reason", "createdAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Distributed-arbitration championship stored under tournaments/{tid} where tid is a 6-char room code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric tournament code matching document ID.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Tournament title (1 to 40 characters).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "UID of the creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Display name of the creator.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "format": {
+          "type": "string",
+          "description": "Championship format.",
+          "enum": ["league", "knockout"]
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "description": "Maximum number of players (3 to 20)."
+        },
+        "turnSeconds": {
+          "type": "integer",
+          "description": "Timed turn cadence in seconds (strictly > 0).",
+          "enum": [5, 10, 15, 20, 30, 45, 60]
+        },
+        "openSpectate": {
+          "type": "boolean",
+          "description": "Whether any signed-in user with the code can spectate live games."
+        },
+        "status": {
+          "type": "string",
+          "description": "Championship lifecycle status.",
+          "enum": ["registration", "running", "finished", "cancelled"]
+        },
+        "players": {
+          "type": "array",
+          "description": "Enrolled UIDs (0 to 20, including BOT_x)."
+        },
+        "readyCount": {
+          "type": "integer",
+          "description": "Number of ready entrants."
+        },
+        "shuffleSeed": {
+          "type": "integer",
+          "description": "Deterministic PRNG seed set at launch (0 before launch)."
+        },
+        "seedOrder": {
+          "type": "array",
+          "description": "Seeded order of player UIDs set at launch."
+        },
+        "currentRound": {
+          "type": "integer",
+          "description": "Current active round (0 before launch)."
+        },
+        "totalRounds": {
+          "type": "integer",
+          "description": "Total number of rounds."
+        },
+        "totalMatches": {
+          "type": "integer",
+          "description": "Total number of matches."
+        },
+        "matchesFinished": {
+          "type": "integer",
+          "description": "Count of finished matches."
+        },
+        "points": {
+          "type": "object",
+          "description": "League standings points map uid -> int."
+        },
+        "wins": {
+          "type": "object",
+          "description": "League standings wins map uid -> int."
+        },
+        "championId": {
+          "type": "string",
+          "description": "UID of champion once finished, or empty string.",
+          "maxLength": 128
+        },
+        "championName": {
+          "type": "string",
+          "description": "Name of champion once finished, or empty string.",
+          "maxLength": 30
+        },
+        "startAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional scheduled start timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "creatorId",
+        "creatorName",
+        "format",
+        "maxPlayers",
+        "turnSeconds",
+        "openSpectate",
+        "status",
+        "players",
+        "readyCount",
+        "shuffleSeed",
+        "seedOrder",
+        "currentRound",
+        "totalRounds",
+        "totalMatches",
+        "matchesFinished",
+        "points",
+        "wins",
+        "championId",
+        "championName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TournamentEntrant": {
+      "title": "TournamentEntrant",
+      "description": "Enrolled human player or AI bot under tournaments/{tid}/entrants/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Player UID or BOT_1..BOT_20.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Entrant display name.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "photo": {
+          "type": "string",
+          "description": "Profile photo URL or empty string.",
+          "maxLength": 500
+        },
+        "country": {
+          "type": "string",
+          "description": "ISO 2-letter country code or empty string.",
+          "maxLength": 2,
+          "pattern": "^(|[A-Z]{2})$"
+        },
+        "isBot": {
+          "type": "boolean",
+          "description": "Whether this entrant is an AI bot."
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether the entrant is ready."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Assigned tournament seed (0 before launch)."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Join server timestamp."
+        }
+      },
+      "required": ["uid", "name", "photo", "country", "isBot", "ready", "seed", "joinedAt"]
+    },
+    "TournamentMatch": {
+      "title": "TournamentMatch",
+      "description": "Tournament bracket or round-robin match stored under tournaments/{tid}/matches/{mid}.",
+      "type": "object",
+      "properties": {
+        "round": {
+          "type": "integer",
+          "description": "1-based round number."
+        },
+        "slot": {
+          "type": "integer",
+          "description": "1-based slot number within the round."
+        },
+        "playerAId": {
+          "type": "string",
+          "description": "UID of slot A or empty string if pending feeder.",
+          "maxLength": 128
+        },
+        "playerBId": {
+          "type": "string",
+          "description": "UID of slot B, 'BYE', or empty string if pending feeder.",
+          "maxLength": 128
+        },
+        "seedA": {
+          "type": "integer",
+          "description": "Seed of player A (0 if unknown)."
+        },
+        "seedB": {
+          "type": "integer",
+          "description": "Seed of player B (0 if unknown or BYE)."
+        },
+        "feederA": {
+          "type": "string",
+          "description": "Feeder match ID for slot A, or empty string.",
+          "maxLength": 32
+        },
+        "feederB": {
+          "type": "string",
+          "description": "Feeder match ID for slot B, or empty string.",
+          "maxLength": 32
+        },
+        "xId": {
+          "type": "string",
+          "description": "UID assigned to symbol X for the current attempt.",
+          "maxLength": 128
+        },
+        "oId": {
+          "type": "string",
+          "description": "UID assigned to symbol O for the current attempt.",
+          "maxLength": 128
+        },
+        "gameCode": {
+          "type": "string",
+          "description": "Game document code T{tid}_{mid}_{attempt} or empty string.",
+          "maxLength": 64
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Replay attempt counter (0 to 2)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Match lifecycle status.",
+          "enum": ["pending", "playing", "finished"]
+        },
+        "winnerId": {
+          "type": "string",
+          "description": "Winning UID or empty string.",
+          "maxLength": 128
+        },
+        "resultType": {
+          "type": "string",
+          "description": "Outcome classification.",
+          "enum": ["", "win", "draw", "walkover", "tiebreak", "bye", "auto"]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when current attempt started playing."
+        }
+      },
+      "required": [
+        "round",
+        "slot",
+        "playerAId",
+        "playerBId",
+        "seedA",
+        "seedB",
+        "feederA",
+        "feederB",
+        "xId",
+        "oId",
+        "gameCode",
+        "attempt",
+        "status",
+        "winnerId",
+        "resultType"
+      ]
+    },
+    "TournamentChatMessage": {
+      "title": "TournamentChatMessage",
+      "description": "Short tournament chat message or reaction stored under tournaments/{tid}/chat/{uid_n}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Sender UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Message kind.",
+          "enum": ["text", "reaction"]
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text (1 to 140 chars, no URLs) or allowed reaction emoji.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was sent."
+        }
+      },
+      "required": ["uid", "kind", "text", "createdAt"]
+    },
+    "Leaderboard": {
+      "title": "Leaderboard",
+      "description": "Public competitive Elo-like rating profile stored under leaderboard/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Player UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name (1 to 30 chars).",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "photo": {
+          "type": "string",
+          "description": "Profile photo URL or empty string.",
+          "maxLength": 500
+        },
+        "country": {
+          "type": "string",
+          "description": "ISO 2-letter country code or empty string.",
+          "maxLength": 2,
+          "pattern": "^(|[A-Z]{2})$"
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Competitive rating starting at 1000 (minimum 0)."
+        },
+        "rated": {
+          "type": "integer",
+          "description": "Total number of rated games played."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total rated wins."
+        },
+        "draws": {
+          "type": "integer",
+          "description": "Total rated draws."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Total rated losses."
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Current consecutive rated wins."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Best consecutive rated win streak."
+        },
+        "titles": {
+          "type": "integer",
+          "description": "Championship 1st-place titles won."
+        },
+        "podiums": {
+          "type": "integer",
+          "description": "Championship top-3 podium finishes."
+        },
+        "tournamentsPlayed": {
+          "type": "integer",
+          "description": "Number of rated tournaments completed."
+        },
+        "listed": {
+          "type": "boolean",
+          "description": "True when visible is true and rated >= 5."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "User opt-in to appear in public leaderboard."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last rating or profile sync server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "photo",
+        "country",
+        "rating",
+        "rated",
+        "wins",
+        "draws",
+        "losses",
+        "streak",
+        "bestStreak",
+        "titles",
+        "podiums",
+        "tournamentsPlayed",
+        "listed",
+        "visible",
+        "updatedAt"
+      ]
+    },
+    "RatedGame": {
+      "title": "RatedGame",
+      "description": "Idempotent record of a rated multiplayer game under users/{uid}/ratedGames/{gameId}.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "description": "Game code.",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opponentId": {
+          "type": "string",
+          "description": "Human opponent UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "result": {
+          "type": "string",
+          "description": "Outcome from the owner's point of view.",
+          "enum": ["win", "draw", "loss"]
+        },
+        "delta": {
+          "type": "integer",
+          "description": "Integer rating delta applied."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Claim server timestamp."
+        }
+      },
+      "required": ["gameId", "opponentId", "result", "delta", "createdAt"]
+    },
+    "RatedTournament": {
+      "title": "RatedTournament",
+      "description": "Idempotent record of a tournament bonus claim under users/{uid}/ratedTournaments/{tid}.",
+      "type": "object",
+      "properties": {
+        "tid": {
+          "type": "string",
+          "description": "6-char tournament code.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "place": {
+          "type": "integer",
+          "description": "Final placement (>= 1)."
+        },
+        "bonus": {
+          "type": "integer",
+          "description": "Bonus rating points awarded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Claim server timestamp."
+        }
+      },
+      "required": ["tid", "place", "bonus", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Private user profiles storing Google Sign-In name, photo, email, country, and terms consent."
+    },
+    "/users/{userId}/blocks/{otherUid}": {
+      "schema": {
+        "$ref": "#/entities/UserBlock"
+      },
+      "description": "Users blocked by the profile owner."
+    },
+    "/games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/Game"
+      },
+      "description": "Tic-Tac-Toe game documents for AI, multiplayer rooms, tournament matches, and match history."
+    },
+    "/games/{gameId}/events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/GameEvent"
+      },
+      "description": "Immutable hash-chained event log for each game."
+    },
+    "/games/{gameId}/presence/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Presence"
+      },
+      "description": "Real-time participant presence documents."
+    },
+    "/games/{gameId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Short in-game multiplayer chat messages and emoji reactions."
+    },
+    "/games/{gameId}/contacts/{userId}": {
+      "schema": {
+        "$ref": "#/entities/GameContact"
+      },
+      "description": "Mutual-consent WhatsApp contact sharing per multiplayer game."
+    },
+    "/reports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/Report"
+      },
+      "description": "Write-only user abuse reports."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": {
+        "$ref": "#/entities/Tournament"
+      },
+      "description": "Distributed-arbitration championship metadata, standings, and status."
+    },
+    "/tournaments/{tournamentId}/entrants/{entrantId}": {
+      "schema": {
+        "$ref": "#/entities/TournamentEntrant"
+      },
+      "description": "Enrolled tournament players and AI bots."
+    },
+    "/tournaments/{tournamentId}/matches/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/TournamentMatch"
+      },
+      "description": "Tournament bracket or round-robin matches."
+    },
+    "/tournaments/{tournamentId}/chat/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/TournamentChatMessage"
+      },
+      "description": "Tournament chat messages restricted to enrolled players."
+    },
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Leaderboard"
+      },
+      "description": "Public competitive leaderboard profiles."
+    },
+    "/users/{userId}/ratedGames/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/RatedGame"
+      },
+      "description": "Claimed rated multiplayer game outcomes per player."
+    },
+    "/users/{userId}/ratedTournaments/{tournamentId}": {
+      "schema": {
+        "$ref": "#/entities/RatedTournament"
+      },
+      "description": "Claimed rated tournament podium bonuses per player."
+    }
+  }
+}

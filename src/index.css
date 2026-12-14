@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ios-bg: #F2F2F7;
+  --ios-card: #FFFFFF;
+  --ios-card-secondary: #E5E5EA;
+  --ios-separator: rgba(60, 60, 67, 0.14);
+  --ios-accent: #007AFF;
+  --ios-success: #34C759;
+  --ios-danger: #FF3B30;
+  --ios-label: #000000;
+  --ios-label-secondary: #6E6E73;
+  --ios-shadow: 0 2px 12px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dark {
+  --ios-bg: #000000;
+  --ios-card: #1C1C1E;
+  --ios-card-secondary: #2C2C2E;
+  --ios-separator: rgba(255, 255, 255, 0.14);
+  --ios-accent: #0A84FF;
+  --ios-success: #34C759;
+  --ios-danger: #FF3B30;
+  --ios-label: #FFFFFF;
+  --ios-label-secondary: #8E8E93;
+  --ios-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+}
+
+@layer base {
+  html {
+    font-family: -apple-system, "SF Pro Text", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--ios-bg);
+    color: var(--ios-label);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--ios-bg);
+    color: var(--ios-label);
+    overflow-x: clip;
+  }
+
+  .font-display {
+    font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.ios-card {
+  background-color: var(--ios-card);
+  border: 1px solid var(--ios-separator);
+  border-radius: 22px;
+  box-shadow: var(--ios-shadow);
+}
+
+.ios-card-secondary {
+  background-color: var(--ios-card-secondary);
+  border-radius: 16px;
+}
+
+.ios-blur {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+@keyframes ios-shimmer {
+  0% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+.ios-skeleton {
+  background-color: var(--ios-card-secondary);
+  animation: ios-shimmer 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

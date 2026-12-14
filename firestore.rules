@@ -1,0 +1,421 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function ratingBucketDiff(myR, oppR) {
+      let diff = oppR - myR;
+      let rounded = diff >= 0 ? int((diff + 50) / 100) * 100 : -int((-diff + 50) / 100) * 100;
+      return rounded > 400 ? 400 : (rounded < -400 ? -400 : rounded);
+    }
+
+    function expectedWinDelta(d) {
+      return d == -400 ? 2 : (d == -300 ? 4 : (d == -200 ? 6 : (d == -100 ? 9 : (d == 0 ? 12 : (d == 100 ? 15 : (d == 200 ? 18 : (d == 300 ? 20 : 22)))))));
+    }
+
+    function expectedDrawDelta(d) {
+      return d == -400 ? -10 : (d == -300 ? -8 : (d == -200 ? -6 : (d == -100 ? -3 : (d == 0 ? 0 : (d == 100 ? 3 : (d == 200 ? 6 : (d == 300 ? 8 : 10)))))));
+    }
+
+    function expectedEloDelta(myR, oppR, res) {
+      let d = ratingBucketDiff(myR, oppR);
+      return res == 'win' ? expectedWinDelta(d) : (res == 'draw' ? expectedDrawDelta(d) : -expectedWinDelta(-d));
+    }
+
+    function isValidLeaderboardDoc(data, uid) {
+      return data.keys().hasOnly(['uid', 'name', 'photo', 'country', 'rating', 'rated', 'wins', 'draws', 'losses', 'streak', 'bestStreak', 'titles', 'podiums', 'tournamentsPlayed', 'listed', 'visible', 'updatedAt'])
+        && data.keys().size() == 17
+        && data.uid == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 30
+        && data.photo is string && data.photo.size() <= 500
+        && data.country is string && (data.country == '' || data.country.matches('^[A-Z]{2}$'))
+        && data.rating is int && data.rating >= 0
+        && data.rated is int && data.rated >= 0
+        && data.wins is int && data.wins >= 0 && data.draws is int && data.draws >= 0 && data.losses is int && data.losses >= 0
+        && data.rated == data.wins + data.draws + data.losses
+        && data.streak is int && data.streak >= 0 && data.bestStreak is int && data.bestStreak >= data.streak
+        && data.titles is int && data.titles >= 0 && data.podiums is int && data.podiums >= data.titles
+        && data.tournamentsPlayed is int && data.tournamentsPlayed >= 0
+        && data.visible is bool && data.listed is bool
+        && data.listed == (data.visible && data.rated >= 5)
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'photoUrl', 'country', 'termsAcceptedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().size() >= 7
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
+        && request.resource.data.email is string && request.resource.data.email.size() >= 3 && request.resource.data.email.size() <= 200
+        && request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 500
+        && request.resource.data.country is string && (request.resource.data.country == '' || request.resource.data.country.matches('^[A-Z]{2}$'))
+        && (!('termsAcceptedAt' in request.resource.data) || request.resource.data.termsAcceptedAt == request.time)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
+        && request.resource.data.email is string && request.resource.data.email.size() >= 3 && request.resource.data.email.size() <= 200
+        && request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 500
+        && request.resource.data.country is string && (request.resource.data.country == '' || request.resource.data.country.matches('^[A-Z]{2}$'))
+        && (!('termsAcceptedAt' in request.resource.data) || (!('termsAcceptedAt' in resource.data) && request.resource.data.termsAcceptedAt == request.time) || ('termsAcceptedAt' in resource.data && request.resource.data.termsAcceptedAt == resource.data.termsAcceptedAt))
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'photoUrl', 'country', 'termsAcceptedAt', 'updatedAt']);
+      allow delete: if request.auth != null && request.auth.uid == userId;
+
+      match /blocks/{otherUid} {
+        allow get, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.auth.uid == userId && otherUid != request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt']) && request.resource.data.keys().size() == 2
+          && request.resource.data.uid == otherUid && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /ratedGames/{gameId} {
+        allow get, list: if request.auth != null;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.auth.uid == userId
+          && gameId.matches('^[a-zA-Z0-9_\\-]{6,64}$')
+          && request.resource.data.keys().hasOnly(['gameId', 'opponentId', 'result', 'delta', 'createdAt'])
+          && request.resource.data.keys().size() == 5
+          && request.resource.data.gameId == gameId
+          && request.resource.data.result in ['win', 'draw', 'loss']
+          && request.resource.data.delta is int
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/games/$(gameId))
+          && get(/databases/$(database)/documents/games/$(gameId)).data.mode == 'multiplayer'
+          && get(/databases/$(database)/documents/games/$(gameId)).data.status == 'finished'
+          && get(/databases/$(database)/documents/games/$(gameId)).data.endReason in ['win', 'draw', 'abandon', 'timeout']
+          && userId in get(/databases/$(database)/documents/games/$(gameId)).data.participants
+          && ((userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerXId && request.resource.data.opponentId == get(/databases/$(database)/documents/games/$(gameId)).data.playerOId)
+            || (userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerOId && request.resource.data.opponentId == get(/databases/$(database)/documents/games/$(gameId)).data.playerXId))
+          && request.resource.data.opponentId != '' && request.resource.data.opponentId != 'AI' && !request.resource.data.opponentId.matches('^BOT_[0-9]+$')
+          && ((get(/databases/$(database)/documents/games/$(gameId)).data.winner == 'draw' && request.resource.data.result == 'draw')
+            || (((userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerXId && get(/databases/$(database)/documents/games/$(gameId)).data.winner == 'X') || (userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerOId && get(/databases/$(database)/documents/games/$(gameId)).data.winner == 'O')) && request.resource.data.result == 'win')
+            || (((userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerXId && get(/databases/$(database)/documents/games/$(gameId)).data.winner == 'O') || (userId == get(/databases/$(database)/documents/games/$(gameId)).data.playerOId && get(/databases/$(database)/documents/games/$(gameId)).data.winner == 'X')) && request.resource.data.result == 'loss'))
+          && request.resource.data.delta == expectedEloDelta(
+            exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.rating : 1000,
+            exists(/databases/$(database)/documents/leaderboard/$(request.resource.data.opponentId)) ? get(/databases/$(database)/documents/leaderboard/$(request.resource.data.opponentId)).data.rating : 1000,
+            request.resource.data.result
+          )
+          && getAfter(/databases/$(database)/documents/leaderboard/$(userId)).data.rated == (exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.rated + 1 : 1)
+          && getAfter(/databases/$(database)/documents/leaderboard/$(userId)).data.rating == ((exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.rating : 1000) + request.resource.data.delta > 0 ? (exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.rating : 1000) + request.resource.data.delta : 0);
+        allow update, delete: if false;
+      }
+
+      match /ratedTournaments/{tid} {
+        allow get, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.auth.uid == userId
+          && tid.matches('^[A-Z0-9]{6}$')
+          && request.resource.data.keys().hasOnly(['tid', 'place', 'bonus', 'createdAt'])
+          && request.resource.data.keys().size() == 4
+          && request.resource.data.tid == tid
+          && request.resource.data.place is int && request.resource.data.place >= 1 && request.resource.data.place <= 20
+          && request.resource.data.bonus is int && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/tournaments/$(tid))
+          && get(/databases/$(database)/documents/tournaments/$(tid)).data.status == 'finished'
+          && userId in get(/databases/$(database)/documents/tournaments/$(tid)).data.players
+          && (
+            (get(/databases/$(database)/documents/tournaments/$(tid)).data.format == 'knockout'
+              && ((request.resource.data.place == 1 && request.resource.data.bonus == 25 && get(/databases/$(database)/documents/tournaments/$(tid)).data.championId == userId)
+                || (request.resource.data.place == 2 && request.resource.data.bonus == 12 && userId in [get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds) + '_m1'))).data.playerAId, get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds) + '_m1'))).data.playerBId] && get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds) + '_m1'))).data.winnerId != userId)
+                || (request.resource.data.place == 3 && request.resource.data.bonus == 6 && get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds >= 2 && ((userId in [get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m1'))).data.playerAId, get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m1'))).data.playerBId] && get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m1'))).data.winnerId != userId) || (userId in [get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m2'))).data.playerAId, get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m2'))).data.playerBId] && get(/databases/$(database)/documents/tournaments/$(tid)/matches/$(('r' + string(get(/databases/$(database)/documents/tournaments/$(tid)).data.totalRounds - 1) + '_m2'))).data.winnerId != userId)))
+                || (request.resource.data.place >= 4 && request.resource.data.bonus == 0)))
+            || (get(/databases/$(database)/documents/tournaments/$(tid)).data.format == 'league'
+              && ((request.resource.data.place == 1 && request.resource.data.bonus == 20)
+                || (request.resource.data.place == 2 && request.resource.data.bonus == 10)
+                || (request.resource.data.place == 3 && request.resource.data.bonus == 5)
+                || (request.resource.data.place >= 4 && request.resource.data.place <= 6 && request.resource.data.bonus == 0)))
+          )
+          && getAfter(/databases/$(database)/documents/leaderboard/$(userId)).data.rating == (exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.rating : 1000) + request.resource.data.bonus
+          && getAfter(/databases/$(database)/documents/leaderboard/$(userId)).data.tournamentsPlayed == (exists(/databases/$(database)/documents/leaderboard/$(userId)) ? get(/databases/$(database)/documents/leaderboard/$(userId)).data.tournamentsPlayed + 1 : 1);
+        allow update, delete: if false;
+      }
+    }
+
+    match /games/{gameId} {
+      allow get: if request.auth != null
+        && (
+          request.auth.uid in resource.data.participants
+          || (resource.data.mode == 'multiplayer' && resource.data.status == 'waiting')
+          || (resource.data.tournamentId != '' && (request.auth.uid in get(/databases/$(database)/documents/tournaments/$(resource.data.tournamentId)).data.players || get(/databases/$(database)/documents/tournaments/$(resource.data.tournamentId)).data.openSpectate == true))
+        );
+      allow list: if request.auth != null && request.auth.uid in resource.data.participants;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && gameId.matches('^[a-zA-Z0-9_\\-]{6,64}$')
+        && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'board', 'turn', 'winner', 'winningLine', 'moveCount', 'eventCount', 'endReason', 'aiLevel', 'branchOfGameId', 'branchFromIndex', 'turnSeconds', 'tournamentId', 'matchId', 'playerXId', 'playerXName', 'playerXPhoto', 'playerXCountry', 'playerOId', 'playerOName', 'playerOPhoto', 'playerOCountry', 'participants', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().size() == 27
+        && request.resource.data.code == gameId
+        && request.resource.data.mode in ['ai', 'multiplayer']
+        && request.resource.data.status in ['waiting', 'playing']
+        && request.resource.data.board is list && request.resource.data.board.size() == 9 && request.resource.data.board.hasOnly(['', 'X', 'O'])
+        && request.resource.data.turn in ['X', 'O']
+        && request.resource.data.winner == '' && request.resource.data.winningLine == [] && request.resource.data.endReason == ''
+        && request.resource.data.moveCount is int && request.resource.data.moveCount >= 0 && request.resource.data.moveCount < 9
+        && request.resource.data.eventCount is int && request.resource.data.eventCount >= 0
+        && request.resource.data.aiLevel in ['', 'easy', 'medium', 'hard']
+        && request.resource.data.branchOfGameId is string && request.resource.data.branchFromIndex is int && request.resource.data.branchFromIndex >= 0
+        && request.resource.data.turnSeconds in [0, 5, 10, 15, 20, 30, 45, 60]
+        && request.resource.data.tournamentId is string && request.resource.data.matchId is string
+        && request.resource.data.playerXId == request.auth.uid
+        && request.resource.data.playerXName is string && request.resource.data.playerXName.size() >= 1 && request.resource.data.playerXName.size() <= 30
+        && request.resource.data.playerXPhoto is string && request.resource.data.playerXPhoto.size() <= 500
+        && request.resource.data.playerXCountry is string
+        && request.resource.data.playerOName is string && request.resource.data.playerOName.size() <= 30
+        && request.resource.data.playerOPhoto is string && request.resource.data.playerOPhoto.size() <= 500
+        && request.resource.data.playerOCountry == ''
+        && request.resource.data.participants == [request.auth.uid]
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && (
+          (request.resource.data.tournamentId == '' && request.resource.data.branchOfGameId == '' && request.resource.data.moveCount == 0 && request.resource.data.eventCount == 0
+            && ((request.resource.data.mode == 'multiplayer' && request.resource.data.status == 'waiting' && request.resource.data.playerOId == '')
+              || (request.resource.data.mode == 'ai' && request.resource.data.status == 'playing' && request.resource.data.playerOId == 'AI' && request.resource.data.aiLevel in ['easy', 'medium', 'hard'])))
+          || (request.resource.data.tournamentId == '' && request.resource.data.branchOfGameId.size() >= 6 && request.auth.uid in get(/databases/$(database)/documents/games/$(request.resource.data.branchOfGameId)).data.participants && request.resource.data.mode == 'ai' && request.resource.data.status == 'playing' && request.resource.data.playerOId == 'AI' && request.resource.data.eventCount == request.resource.data.moveCount && (request.resource.data.eventCount == 0 || existsAfter(/databases/$(database)/documents/games/$(gameId)/events/$(string(request.resource.data.eventCount)))))
+          || (request.resource.data.tournamentId != '' && request.resource.data.branchOfGameId == '' && request.resource.data.turnSeconds > 0 && request.resource.data.moveCount == 0 && request.resource.data.eventCount == 0 && request.resource.data.code == get(/databases/$(database)/documents/tournaments/$(request.resource.data.tournamentId)/matches/$(request.resource.data.matchId)).data.gameCode && request.auth.uid == get(/databases/$(database)/documents/tournaments/$(request.resource.data.tournamentId)/matches/$(request.resource.data.matchId)).data.xId)
+        );
+      allow update: if request.auth != null && request.auth.token.email_verified == true
+        && resource.data.status != 'finished'
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            resource.data.mode == 'multiplayer' && resource.data.status == 'waiting' && resource.data.playerOId == '' && resource.data.playerXId != request.auth.uid
+            && (resource.data.tournamentId == '' || request.auth.uid == get(/databases/$(database)/documents/tournaments/$(resource.data.tournamentId)/matches/$(resource.data.matchId)).data.oId)
+            && request.resource.data.playerOId == request.auth.uid
+            && request.resource.data.playerOName is string && request.resource.data.playerOName.size() >= 1 && request.resource.data.playerOName.size() <= 30
+            && request.resource.data.playerOPhoto is string && request.resource.data.playerOPhoto.size() <= 500
+            && request.resource.data.playerOCountry is string
+            && request.resource.data.status == 'playing' && request.resource.data.participants == [resource.data.playerXId, request.auth.uid]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerOId', 'playerOName', 'playerOPhoto', 'playerOCountry', 'participants', 'status', 'updatedAt'])
+          )
+          || (
+            resource.data.status == 'playing' && request.resource.data.eventCount == resource.data.eventCount + 1
+            && existsAfter(/databases/$(database)/documents/games/$(gameId)/events/$(string(request.resource.data.eventCount)))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['board', 'turn', 'status', 'winner', 'winningLine', 'moveCount', 'eventCount', 'endReason', 'updatedAt'])
+            && request.resource.data.board is list && request.resource.data.board.size() == 9 && request.resource.data.board.hasOnly(['', 'X', 'O'])
+            && request.resource.data.turn in ['X', 'O'] && request.resource.data.status in ['playing', 'finished']
+            && request.resource.data.winner in ['', 'X', 'O', 'draw']
+            && request.resource.data.moveCount is int && request.resource.data.moveCount >= 0 && request.resource.data.moveCount <= 9
+            && (
+              (
+                ((resource.data.mode == 'ai' && request.auth.uid == resource.data.playerXId) || (resource.data.mode == 'multiplayer' && ((resource.data.turn == 'X' && request.auth.uid == resource.data.playerXId) || (resource.data.turn == 'O' && request.auth.uid == resource.data.playerOId))))
+                && request.resource.data.turn != resource.data.turn && request.resource.data.moveCount == resource.data.moveCount + 1
+                && ((request.resource.data.status == 'playing' && request.resource.data.endReason == '') || (request.resource.data.status == 'finished' && request.resource.data.endReason in ['win', 'draw']))
+              )
+              || (resource.data.tournamentId == '' && request.auth.uid == resource.data.playerXId && request.resource.data.status == 'playing' && request.resource.data.winner == '' && request.resource.data.endReason == '')
+            )
+          )
+          || (
+            resource.data.status == 'playing' && request.auth.uid in resource.data.participants && request.resource.data.status == 'finished'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'winner', 'endReason', 'updatedAt'])
+            && (
+              (request.resource.data.endReason == 'abandon' && ((request.auth.uid == resource.data.playerXId && request.resource.data.winner == 'O') || (request.auth.uid == resource.data.playerOId && request.resource.data.winner == 'X')))
+              || (
+                request.resource.data.endReason == 'timeout'
+                && (
+                  (resource.data.mode == 'multiplayer' && resource.data.turnSeconds == 0 && request.time > resource.data.updatedAt + duration.value(60, 's') && ((request.auth.uid == resource.data.playerXId && resource.data.turn == 'O' && request.resource.data.winner == 'X') || (request.auth.uid == resource.data.playerOId && resource.data.turn == 'X' && request.resource.data.winner == 'O')))
+                  || (resource.data.mode == 'multiplayer' && resource.data.turnSeconds > 0 && ((request.time >= resource.data.updatedAt + duration.value(resource.data.turnSeconds, 's') && ((request.auth.uid == resource.data.playerXId && resource.data.turn == 'X' && request.resource.data.winner == 'O') || (request.auth.uid == resource.data.playerOId && resource.data.turn == 'O' && request.resource.data.winner == 'X'))) || (request.time > resource.data.updatedAt + duration.value(resource.data.turnSeconds, 's') + duration.value(2, 's') && ((request.auth.uid == resource.data.playerXId && resource.data.turn == 'O' && request.resource.data.winner == 'X') || (request.auth.uid == resource.data.playerOId && resource.data.turn == 'X' && request.resource.data.winner == 'O')))))
+                  || (resource.data.mode == 'ai' && resource.data.turnSeconds in [5, 10, 15] && request.auth.uid == resource.data.playerXId && request.resource.data.turn == 'X' && request.resource.data.winner == 'O' && request.time >= resource.data.updatedAt + duration.value(resource.data.turnSeconds, 's'))
+                )
+              )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /events/{eventId} {
+        allow get, list: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.resource.data.keys().hasOnly(['index', 'type', 'player', 'cell', 'restoreToIndex', 'uid', 'actor', 'prevHash', 'hash', 'createdAt'])
+          && request.resource.data.keys().size() == 10
+          && request.resource.data.index is int && request.resource.data.index >= 1 && eventId == string(request.resource.data.index)
+          && request.resource.data.type in ['move', 'restore'] && request.resource.data.player in ['X', 'O']
+          && request.resource.data.cell is int && request.resource.data.restoreToIndex is int
+          && request.resource.data.uid == request.auth.uid && request.resource.data.actor in ['human', 'ai']
+          && request.resource.data.prevHash is string && request.resource.data.hash is string && request.resource.data.hash.size() == 64
+          && request.resource.data.createdAt == request.time
+          && (
+            (exists(/databases/$(database)/documents/games/$(gameId)) && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants && request.resource.data.index == getAfter(/databases/$(database)/documents/games/$(gameId)).data.eventCount && getAfter(/databases/$(database)/documents/games/$(gameId)).data.eventCount == get(/databases/$(database)/documents/games/$(gameId)).data.eventCount + 1 && ((request.resource.data.index == 1 && request.resource.data.prevHash == 'GENESIS') || (request.resource.data.index > 1 && request.resource.data.prevHash == get(/databases/$(database)/documents/games/$(gameId)/events/$(string(request.resource.data.index - 1))).data.hash)))
+            || (!exists(/databases/$(database)/documents/games/$(gameId)) && getAfter(/databases/$(database)/documents/games/$(gameId)).data.branchOfGameId.size() >= 6 && getAfter(/databases/$(database)/documents/games/$(gameId)).data.playerXId == request.auth.uid && request.resource.data.type == 'move' && request.resource.data.index <= getAfter(/databases/$(database)/documents/games/$(gameId)).data.eventCount && ((request.resource.data.index == 1 && request.resource.data.prevHash == 'GENESIS') || (request.resource.data.index > 1 && request.resource.data.prevHash == getAfter(/databases/$(database)/documents/games/$(gameId)/events/$(string(request.resource.data.index - 1))).data.hash)))
+          );
+        allow update, delete: if false;
+      }
+
+      match /presence/{uid} {
+        allow get, list: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants;
+        allow create, update: if request.auth != null && request.auth.token.email_verified == true
+          && request.auth.uid == uid && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants
+          && request.resource.data.keys().hasOnly(['uid', 'lastSeen']) && request.resource.data.keys().size() == 2
+          && request.resource.data.uid == uid && request.resource.data.lastSeen == request.time;
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        allow get, list: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.resource.data.keys().hasOnly(['uid', 'kind', 'text', 'createdAt']) && request.resource.data.keys().size() == 4
+          && request.resource.data.uid == request.auth.uid && request.resource.data.kind in ['text', 'reaction']
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 140
+          && !request.resource.data.text.lower().matches('.*(http|www\\.|\\.com).*')
+          && (request.resource.data.kind == 'text' || request.resource.data.text in ['👏', '😂', '🔥', '😮', '👍'])
+          && messageId.size() > request.auth.uid.size() + 1 && messageId.size() <= 140
+          && messageId[0 : request.auth.uid.size() + 1] == request.auth.uid + '_'
+          && messageId[request.auth.uid.size() + 1 : messageId.size()].matches('^([1-9][0-9]?|100)$')
+          && (int(messageId[request.auth.uid.size() + 1 : messageId.size()]) == 1 || request.time > get(/databases/$(database)/documents/games/$(gameId)/messages/$(request.auth.uid + '_' + string(int(messageId[request.auth.uid.size() + 1 : messageId.size()]) - 1))).data.createdAt + duration.value(1, 's'))
+          && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants
+          && get(/databases/$(database)/documents/games/$(gameId)).data.mode == 'multiplayer'
+          && get(/databases/$(database)/documents/games/$(gameId)).data.status in ['playing', 'finished']
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /contacts/{uid} {
+        allow get: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants && (request.auth.uid == uid || exists(/databases/$(database)/documents/games/$(gameId)/contacts/$(request.auth.uid)));
+        allow list: if false;
+        allow create: if request.auth != null && request.auth.token.email_verified == true && request.auth.uid == uid
+          && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants
+          && request.resource.data.keys().hasOnly(['uid', 'whatsapp', 'createdAt']) && request.resource.data.keys().size() == 3
+          && request.resource.data.uid == uid && request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('^\\+[0-9]{7,15}$') && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    match /tournaments/{tid} {
+      allow get: if request.auth != null && tid.matches('^[A-Z0-9]{6}$');
+      allow list: if false;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && tid.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['code', 'name', 'creatorId', 'creatorName', 'format', 'maxPlayers', 'turnSeconds', 'openSpectate', 'status', 'players', 'readyCount', 'shuffleSeed', 'seedOrder', 'currentRound', 'totalRounds', 'totalMatches', 'matchesFinished', 'points', 'wins', 'championId', 'championName', 'startAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().size() >= 23
+        && request.resource.data.code == tid && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.format in ['league', 'knockout']
+        && request.resource.data.maxPlayers is int && request.resource.data.maxPlayers >= 3 && request.resource.data.maxPlayers <= 20
+        && (request.resource.data.format == 'knockout' || request.resource.data.maxPlayers <= 6)
+        && request.resource.data.turnSeconds in [5, 10, 15, 20, 30, 45, 60]
+        && request.resource.data.openSpectate is bool && request.resource.data.status == 'registration'
+        && request.resource.data.players == [request.auth.uid] && request.resource.data.readyCount == 0
+        && request.resource.data.shuffleSeed == 0 && request.resource.data.seedOrder == []
+        && request.resource.data.currentRound == 0 && request.resource.data.totalRounds == 0 && request.resource.data.totalMatches == 0 && request.resource.data.matchesFinished == 0
+        && request.resource.data.championId == '' && request.resource.data.championName == ''
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if request.auth != null && request.auth.token.email_verified == true
+        && resource.data.status in ['registration', 'running']
+        && request.resource.data.updatedAt == request.time
+        && (
+          (resource.data.status == 'registration' && request.resource.data.status == 'registration' && request.resource.data.players.size() <= resource.data.maxPlayers && request.resource.data.readyCount >= 0 && request.resource.data.readyCount <= request.resource.data.players.size() && (request.auth.uid in resource.data.players || (request.auth.uid in request.resource.data.players && request.resource.data.players.size() == resource.data.players.size() + 1 && request.resource.data.players.hasAll(resource.data.players))) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'readyCount', 'updatedAt']))
+          || (resource.data.status == 'registration' && request.auth.uid == resource.data.creatorId && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          || (resource.data.status == 'registration' && request.auth.uid in resource.data.players && resource.data.readyCount >= 3 && (!('startAt' in resource.data) || request.time >= resource.data.startAt) && request.resource.data.status == 'running' && request.resource.data.shuffleSeed >= 1 && request.resource.data.currentRound == 1 && request.resource.data.totalMatches >= 1 && request.resource.data.totalMatches <= 31 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'shuffleSeed', 'seedOrder', 'currentRound', 'totalRounds', 'totalMatches', 'updatedAt']))
+          || (resource.data.status == 'running' && request.auth.uid in resource.data.players && request.resource.data.status == 'running' && request.resource.data.matchesFinished <= resource.data.totalMatches && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['matchesFinished', 'points', 'wins', 'currentRound', 'updatedAt']))
+          || (resource.data.status == 'running' && request.auth.uid in resource.data.players && resource.data.matchesFinished == resource.data.totalMatches && request.resource.data.status == 'finished' && request.resource.data.championId in resource.data.players && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'championId', 'championName', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /entrants/{uid} {
+        allow get, list: if request.auth != null && (request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players || get(/databases/$(database)/documents/tournaments/$(tid)).data.openSpectate == true);
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'country', 'isBot', 'ready', 'seed', 'joinedAt']) && request.resource.data.keys().size() == 8
+          && request.resource.data.uid == uid && request.resource.data.seed == 0 && request.resource.data.joinedAt == request.time
+          && ((uid == request.auth.uid && !request.resource.data.isBot && !request.resource.data.ready)
+            || (uid.matches('^BOT_[0-9]+$') && request.resource.data.isBot && request.resource.data.ready && get(/databases/$(database)/documents/tournaments/$(tid)).data.creatorId == request.auth.uid));
+        allow update: if request.auth != null && request.auth.token.email_verified == true
+          && get(/databases/$(database)/documents/tournaments/$(tid)).data.status == 'registration'
+          && ((uid == request.auth.uid && !resource.data.isBot && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ready']))
+            || (request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players && request.resource.data.seed >= 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seed'])));
+        allow delete: if request.auth != null && request.auth.token.email_verified == true
+          && (uid == request.auth.uid
+            || (uid.matches('^BOT_[0-9]+$') && resource.data.isBot && request.auth.uid == get(/databases/$(database)/documents/tournaments/$(tid)).data.creatorId)
+            || (request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players && !resource.data.ready));
+      }
+
+      match /matches/{mid} {
+        allow get, list: if request.auth != null && (request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players || get(/databases/$(database)/documents/tournaments/$(tid)).data.openSpectate == true);
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && mid.matches('^r[0-9]+_m[0-9]+$')
+          && request.resource.data.keys().hasOnly(['round', 'slot', 'playerAId', 'playerBId', 'seedA', 'seedB', 'feederA', 'feederB', 'xId', 'oId', 'gameCode', 'attempt', 'status', 'winnerId', 'resultType']) && request.resource.data.keys().size() == 15
+          && request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players
+          && ((request.resource.data.status == 'pending' && request.resource.data.winnerId == '' && request.resource.data.resultType == '')
+            || (request.resource.data.status == 'finished' && request.resource.data.resultType == 'bye' && request.resource.data.playerBId == 'BYE' && request.resource.data.winnerId == request.resource.data.playerAId));
+        allow update: if request.auth != null && request.auth.token.email_verified == true
+          && request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players
+          && get(/databases/$(database)/documents/tournaments/$(tid)).data.status == 'running'
+          && resource.data.status != 'finished'
+          && (
+            (resource.data.status == 'pending' && request.resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerAId', 'playerBId', 'seedA', 'seedB']))
+            || (resource.data.status == 'pending' && request.resource.data.status == 'playing' && resource.data.playerAId != '' && resource.data.playerBId != '' && resource.data.playerBId != 'BYE' && request.resource.data.xId in [resource.data.playerAId, resource.data.playerBId] && request.resource.data.oId in [resource.data.playerAId, resource.data.playerBId] && request.resource.data.xId != request.resource.data.oId && request.resource.data.startedAt == request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xId', 'oId', 'gameCode', 'status', 'startedAt']))
+            || (resource.data.status == 'playing' && request.resource.data.status == 'playing' && resource.data.attempt < 2 && request.resource.data.attempt == resource.data.attempt + 1 && request.resource.data.xId == resource.data.oId && request.resource.data.oId == resource.data.xId && request.resource.data.startedAt == request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xId', 'oId', 'gameCode', 'attempt', 'startedAt']))
+            || (request.resource.data.status == 'finished' && (request.resource.data.winnerId in [resource.data.playerAId, resource.data.playerBId] || (request.resource.data.winnerId == '' && request.resource.data.resultType == 'draw')) && request.resource.data.resultType in ['win', 'draw', 'walkover', 'tiebreak', 'auto'] && (request.resource.data.resultType != 'walkover' || ('startedAt' in resource.data && request.time > resource.data.startedAt + duration.value(60, 's'))) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'winnerId', 'resultType']))
+          );
+        allow delete: if false;
+      }
+
+      match /chat/{messageId} {
+        allow get, list: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players;
+        allow create: if request.auth != null && request.auth.token.email_verified == true
+          && request.resource.data.keys().hasOnly(['uid', 'kind', 'text', 'createdAt']) && request.resource.data.keys().size() == 4
+          && request.resource.data.uid == request.auth.uid && request.resource.data.kind in ['text', 'reaction']
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 140
+          && !request.resource.data.text.lower().matches('.*(http|www\\.|\\.com).*')
+          && (request.resource.data.kind == 'text' || request.resource.data.text in ['👏', '😂', '🔥', '😮', '👍'])
+          && messageId.size() > request.auth.uid.size() + 1 && messageId.size() <= 140
+          && messageId[0 : request.auth.uid.size() + 1] == request.auth.uid + '_'
+          && messageId[request.auth.uid.size() + 1 : messageId.size()].matches('^([1-9][0-9]?|1[0-4][0-9]|150)$')
+          && request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tid)).data.players
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get, list, update, delete: if false;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['reporterUid', 'reportedUid', 'gameId', 'messageId', 'reason', 'createdAt']) && request.resource.data.keys().size() == 6
+        && request.resource.data.reporterUid == request.auth.uid && request.resource.data.reportedUid is string && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.gameId is string && request.resource.data.gameId.size() >= 1 && request.resource.data.gameId.size() <= 64
+        && request.resource.data.messageId is string && request.resource.data.messageId.size() <= 150
+        && request.resource.data.reason in ['harcelement', 'spam', 'arnaque', 'autre']
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /leaderboard/{uid} {
+      allow get, list: if request.auth != null;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.uid == uid
+        && isValidLeaderboardDoc(request.resource.data, uid)
+        && (
+          (request.resource.data.rated == 0 && request.resource.data.rating == 1000 && request.resource.data.titles == 0 && request.resource.data.podiums == 0 && request.resource.data.tournamentsPlayed == 0)
+          || (request.resource.data.rated <= 1 && request.resource.data.rating >= 978 && request.resource.data.rating <= 1025 && request.resource.data.titles <= 1 && request.resource.data.podiums <= 1 && request.resource.data.tournamentsPlayed <= 1)
+        );
+      allow update: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.uid == uid
+        && isValidLeaderboardDoc(request.resource.data, uid)
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo', 'country', 'visible', 'listed', 'updatedAt'])
+            && request.resource.data.listed == (request.resource.data.visible && resource.data.rated >= 5)
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo', 'country', 'rating', 'rated', 'wins', 'draws', 'losses', 'streak', 'bestStreak', 'titles', 'podiums', 'tournamentsPlayed', 'listed', 'updatedAt'])
+            && request.resource.data.rated >= resource.data.rated && request.resource.data.rated <= resource.data.rated + 1
+            && request.resource.data.wins >= resource.data.wins && request.resource.data.wins <= resource.data.wins + 1
+            && request.resource.data.draws >= resource.data.draws && request.resource.data.draws <= resource.data.draws + 1
+            && request.resource.data.losses >= resource.data.losses && request.resource.data.losses <= resource.data.losses + 1
+            && request.resource.data.tournamentsPlayed >= resource.data.tournamentsPlayed && request.resource.data.tournamentsPlayed <= resource.data.tournamentsPlayed + 1
+            && request.resource.data.titles >= resource.data.titles && request.resource.data.titles <= resource.data.titles + 1
+            && request.resource.data.podiums >= resource.data.podiums && request.resource.data.podiums <= resource.data.podiums + 1
+            && request.resource.data.rating <= resource.data.rating + 25
+            && request.resource.data.rating >= resource.data.rating - 22
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <rect x="64" y="64" width="384" height="384" rx="56" fill="#1e293b"/>
+  <!-- Grille 3x3 -->
+  <line x1="192" y1="88" x2="192" y2="424" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <line x1="320" y1="88" x2="320" y2="424" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <line x1="88" y1="192" x2="424" y2="192" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <line x1="88" y1="320" x2="424" y2="320" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <!-- X en haut à gauche -->
+  <line x1="106" y1="106" x2="164" y2="164" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <line x1="164" y1="106" x2="106" y2="164" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <!-- X au centre -->
+  <line x1="227" y1="227" x2="285" y2="285" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <line x1="285" y1="227" x2="227" y2="285" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <!-- X en bas à droite -->
+  <line x1="348" y1="348" x2="406" y2="406" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <line x1="406" y1="348" x2="348" y2="406" stroke="#3b82f6" stroke-width="20" stroke-linecap="round"/>
+  <!-- O en haut à droite -->
+  <circle cx="377" cy="135" r="30" fill="none" stroke="#f43f5e" stroke-width="20"/>
+  <!-- O en bas à gauche -->
+  <circle cx="135" cy="377" r="30" fill="none" stroke="#f43f5e" stroke-width="20"/>
+</svg>
